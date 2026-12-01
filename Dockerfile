@@ -9,7 +9,7 @@ COPY src/frontend/meal-book/ .
 ARG APP_BASE_HREF=/meal-book/
 RUN npm run build -- --base-href="${APP_BASE_HREF}"
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS backend
 WORKDIR /source
 COPY src/backend/MealBook.Domain/MealBook.Domain.csproj MealBook.Domain/
 COPY src/backend/MealBook.Application/MealBook.Application.csproj MealBook.Application/
