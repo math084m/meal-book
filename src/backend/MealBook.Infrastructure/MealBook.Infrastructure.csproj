@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <None Update="Migrations/**/*.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Nutrition/dtu-6.1.json" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,14 @@
+.tracker { display: grid; gap: 1.5rem; }
+.totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; }
+.totals h2 { font-size: 1.5rem; }
+.total { margin: 0.8rem 0; font-size: 1.7rem; }
+.total small { font-size: 1rem; }
+.date-picker { max-width: 16rem; }
+.detail-card h2 { margin-bottom: 1rem; }
+form > .button, form > .entry-actions { margin-top: 1rem; }
+summary { font-size: 1.3rem; font-weight: 600; cursor: pointer; margin-bottom: 1rem; }
+.diary-entry { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--line); }
+.diary-entry p { margin: 0.3rem 0; }
+.entry-actions, .entry-edit { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }
+.entry-edit input { max-width: 12rem; }
+.field { display: flex; flex-direction: column; gap: 0.4rem; }

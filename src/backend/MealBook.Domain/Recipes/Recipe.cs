@@ -206,6 +206,9 @@ public sealed class Ingredient
     public string NameEn { get; private set; } = string.Empty;
     public string NameDa { get; private set; } = string.Empty;
     public string ShopSectionSlug { get; private set; } = ShopSection.DefaultSlug;
+    public MealBook.Domain.Nutrition.NutritionProfile? Nutrition { get; private set; }
+
+    public void SetNutrition(MealBook.Domain.Nutrition.NutritionProfile? nutrition) => Nutrition = nutrition;
 
     public string NameFor(string language) =>
         language == "da" && !string.IsNullOrWhiteSpace(NameDa) ? NameDa : NameEn;
@@ -250,7 +253,8 @@ public sealed class RecipeIngredient
         string unit,
         string? section,
         string? notes,
-        int position) =>
+        int position,
+        bool excludeFromNutrition = false) =>
         new()
         {
             Id = Guid.NewGuid(),
@@ -260,8 +264,11 @@ public sealed class RecipeIngredient
             Unit = unit.Trim(),
             Section = string.IsNullOrWhiteSpace(section) ? null : section.Trim(),
             Notes = notes?.Trim(),
-            Position = position
+            Position = position,
+            ExcludeFromNutrition = excludeFromNutrition
         };
+
+    public bool ExcludeFromNutrition { get; private set; }
 }
 
 public sealed class RecipeStep

@@ -1,4 +1,6 @@
 using MealBook.Domain.Recipes;
+using MealBook.Domain.Nutrition;
+using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -100,6 +102,9 @@ public sealed class RecipeDbContext(DbContextOptions<RecipeDbContext> options)
         catalogIngredient.Property(item => item.NameEn).HasMaxLength(200).IsRequired();
         catalogIngredient.Property(item => item.NameDa).HasMaxLength(200).IsRequired();
         catalogIngredient.Property(item => item.ShopSectionSlug).HasMaxLength(20).IsRequired();
+        catalogIngredient.Property(item => item.Nutrition).HasColumnType("jsonb")
+            .HasConversion(value => JsonSerializer.Serialize(value, (JsonSerializerOptions?)null),
+                value => JsonSerializer.Deserialize<NutritionProfile>(value, (JsonSerializerOptions?)null));
         catalogIngredient.HasOne<ShopSection>()
             .WithMany()
             .HasForeignKey(item => item.ShopSectionSlug)
@@ -230,5 +235,42 @@ public sealed class RecipeDbContext(DbContextOptions<RecipeDbContext> options)
             .OnDelete(DeleteBehavior.Cascade);
         cookLog.HasIndex(item => new { item.UserId, item.CookedAt });
         cookLog.HasIndex(item => item.RecipeId);
+
+        var food = modelBuilder.Entity<UserFood>();
+        food.ToTable("UserFoods");
+        food.HasKey(item => item.Id);
+        food.Property(item => item.UserId).HasMaxLength(450);
+        food.Property(item => item.Name).HasMaxLength(200);
+        food.Property(item => item.Brand).HasMaxLength(100);
+        food.Property(item => item.Nutrition).HasColumnType("jsonb")
+            .HasConversion(value => JsonSerializer.Serialize(value, (JsonSerializerOptions?)null),
+                value => JsonSerializer.Deserialize<NutritionProfile>(value, (JsonSerializerOptions?)null)!);
+        food.HasOne<AppUser>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+        food.HasIndex(item => item.UserId);
+
+        var diary = modelBuilder.Entity<FoodDiaryEntry>();
+        diary.ToTable("FoodDiaryEntries");
+        diary.HasKey(item => item.Id);
+        diary.Property(item => item.UserId).HasMaxLength(450);
+        diary.Property(item => item.Date).HasColumnType("date");
+        diary.Property(item => item.Name).HasMaxLength(310);
+        diary.Property(item => item.Meal).HasMaxLength(20);
+        diary.Property(item => item.SourceKind).HasMaxLength(20);
+        diary.Property(item => item.Unit).HasMaxLength(30);
+        diary.Property(item => item.Quantity).HasPrecision(14, 3);
+        diary.Property(item => item.PerUnit).HasColumnType("jsonb")
+            .HasConversion(value => JsonSerializer.Serialize(value, (JsonSerializerOptions?)null),
+                value => JsonSerializer.Deserialize<NutritionAmounts>(value, (JsonSerializerOptions?)null)!);
+        diary.HasOne<AppUser>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+        diary.HasIndex(item => new { item.UserId, item.Date });
+
+        var goal = modelBuilder.Entity<NutritionGoal>();
+        goal.ToTable("NutritionGoals");
+        goal.HasKey(item => item.UserId);
+        goal.Property(item => item.UserId).HasMaxLength(450);
+        goal.Property(item => item.Values).HasColumnType("jsonb")
+            .HasConversion(value => JsonSerializer.Serialize(value, (JsonSerializerOptions?)null),
+                value => JsonSerializer.Deserialize<NutritionAmounts>(value, (JsonSerializerOptions?)null)!);
+        goal.HasOne<AppUser>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }

@@ -117,5 +117,5 @@ public sealed class CatalogController(ICatalogRepository catalog) : ControllerBa
     }
 
     private static IngredientResponse ToResponse(Ingredient ingredient) =>
-        new(ingredient.Id, ingredient.NameEn, ingredient.NameDa, ingredient.ShopSectionSlug);
+        new(ingredient.Id, ingredient.NameEn, ingredient.NameDa, ingredient.ShopSectionSlug, ingredient.Nutrition);
 }

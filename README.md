@@ -138,6 +138,62 @@ rows with cascading user/ingredient foreign keys.
 - Suggestions: recipes sharing perishable ingredients with the plan score highest, rarer ingredients weigh more, and extra perishables are penalised. "Perishable" comes from the section (`ShopSections.Perishable`), so e.g. onions count as fresh.
 - Week view (`/plan/week`): pick a date range (up to 42 days, remembered per browser) and drag plan recipes onto days; on touch screens tap a recipe, then "Place here". A recipe can span 1-14 days (leftovers) and is scheduled with `PUT api/meal-plan/recipes/{id}/schedule` (`{ start: "yyyy-MM-dd" | null, days }`). Each recipe is in the plan once, so it has a single scheduled slot.
 
+## Nutrition tracker
+
+Signed-in users have a private daily diary at `/nutrition`: log recipe servings,
+catalog ingredients, personal branded foods, or manual portions. Set optional daily
+kcal/protein/carbohydrate/fat goals; no targets are prescribed. Dates follow the
+local calendar. Entries snapshot nutrition when logged, so later recipe, ingredient
+or brand edits/deletions do not rewrite history. Editing an entry rescales its
+original snapshot and can change its date or meal.
+
+Admins edit ingredient nutrition on `/admin/ingredients`. Values use European
+labelling conventions: kcal, grams of protein, **available carbohydrate (excluding
+fibre)** and fat per 100 g or 100 ml. The diary also shows energy in kJ. Personal
+brand profiles use the same format and belong only to their creator.
+
+Recipe nutrition automatically uses current ingredient profiles when every
+included ingredient has complete nutrition and a supported conversion. Otherwise,
+saved manual estimates remain the fallback and missing ingredients are listed;
+unknown values never silently become zero. Optional toppings can be explicitly
+excluded in the recipe editor. Mass/volume conversions require a recorded density;
+pieces/cloves require an edible grams-per-piece weight. Metric spoons are 5 ml
+(`tsp`) and 15 ml (`tbsp`). Raw/cooked state and edible portion must match the
+recipe. Calorie filters use the effective calculated or fallback values.
+
+### Reviewed European dataset imports
+
+Admins can search the bundled Danish DTU dataset at `/admin/nutrition-import`,
+select a catalog ingredient for each food, review existing/replacement values,
+and explicitly import up to 100 matches per batch. Nothing is matched or written
+automatically. Existing piece weights and densities are preserved.
+
+Data attribution: Marija Langwagen, Jette Jakobsen and Anders Poulsen,
+*The Danish Food Composition Database, version 6.1*, May 2026, National Food
+Institute, Technical University of Denmark.
+[Source and download](https://doi.org/10.11583/DTU.32312844);
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The bundled derivative contains bilingual food names and EU labelling energy,
+protein, available carbohydrate and fat only; missing values remain unknown.
+It does not include the separately copyrighted documentation PDFs.
+
+To reproduce the bundled JSON, download the source workbook linked by the DOI
+outside the repository and run the stdlib-only extractor (it verifies the source
+checksum):
+
+```powershell
+python tools\prepare-dtu-nutrition.py C:\path\to\FCDB_6.1_Dataset.xlsx
+```
+
+Authenticated API: `GET|POST /api/nutrition/diary`,
+`PUT|DELETE /api/nutrition/diary/{id}`, `PUT /api/nutrition/goals`,
+`GET|POST /api/nutrition/foods`, and `PUT|DELETE /api/nutrition/foods/{id}`.
+Diary reads require `?date=yyyy-MM-dd`; all diary/food/goal operations are scoped
+to the current account. Admin API: `PUT|DELETE /api/ingredients/{id}/nutrition`,
+`GET /api/nutrition/dataset?query=...`, and `POST /api/nutrition/dataset/import`
+with `{ "matches": [{ "ingredientId": "...", "foodId": "..." }] }`.
+Migration `0033` adds the schema.
+
 ## Cook mode and favourites
 
 - **Cook mode** (`/recipes/:id/cook`, "Start cooking" on the recipe page): one big step at a time, previous/next buttons, arrow keys and swipe, an ingredients panel scaled to the chosen servings, and an optional timer when a step mentions a duration ("10 minutes", "2 timer"). The screen is kept awake via the Screen Wake Lock API where supported.
@@ -343,3 +399,42 @@ supports Angular route refreshes. For a different mount path, update
 `APP_BASE_HREF` in `src/frontend/meal-book/fly.toml`.
 
 Use managed PostgreSQL or another persistent database for production recipes.
+
+## Local recipe-editing MCP
+
+The local MCP server lets Copilot search and edit published recipes and drafts,
+and look up ingredients and taxonomy terms. It uses the existing admin API;
+no backend deployment is needed. Edits to published recipes go live immediately
+and trigger the normal translation flow. Drafts remain drafts, and the MCP
+does not expose publishing or deletion.
+
+On Windows, from the repository root:
+
+```powershell
+npm ci --ignore-scripts --prefix .\src\mcp
+powershell -NoProfile -ExecutionPolicy Bypass -File .\src\mcp\configure-credentials.ps1
+$server = (Resolve-Path .\src\mcp\server.mjs).Path
+copilot mcp add meal-book -- node $server
+```
+
+The credential prompt saves the password encrypted for the current Windows
+account using Windows Data Protection, outside the repository. Re-run the
+script with `-Force` to replace it. Do not put credentials in the MCP
+configuration. On other platforms, provide `MEALBOOK_ADMIN_EMAIL` and
+`MEALBOOK_ADMIN_PASSWORD` in the environment before starting Copilot.
+On Windows these variables, when both set, override the saved credential.
+The server defaults to `https://funch-thomassen.com/meal-book/`; set
+`MEALBOOK_BASE_URL` to use another HTTPS deployment or a local HTTP server.
+The configured admin credentials are sent to that deployment.
+
+Use `/mcp reload` in Copilot CLI to load the server. Its configuration points
+to this checkout, so update it if the checkout moves. To run its tests:
+
+```powershell
+npm test --prefix .\src\mcp
+```
+
+Updates require a revision from `get_recipe` and preserve fields not explicitly
+changed. This detects changes made before the update starts, but the API does
+not support atomic conditional updates; avoid simultaneous edits from other
+clients. After a failed or timed-out update, check the recipe before retrying.

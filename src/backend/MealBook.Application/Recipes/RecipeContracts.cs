@@ -6,7 +6,8 @@ public sealed record RecipeIngredientResponse(
     string Unit,
     string? Section = null,
     string? Notes = null,
-    Guid? IngredientId = null);
+    Guid? IngredientId = null,
+    bool ExcludeFromNutrition = false);
 
 public sealed record RecipeResponse(
     Guid Id,
@@ -39,7 +40,9 @@ public sealed record RecipeResponse(
     string? ImageUrl = null,
     int IngredientCount = 0,
     int StepCount = 0,
-    int RatingCount = 0);
+    int RatingCount = 0,
+    MealBook.Application.Nutrition.RecipeNutritionCalculation? NutritionCalculation = null,
+    MealBook.Domain.Nutrition.NutritionAmounts? ManualNutrition = null);
 
 public enum RecipeImageResult
 {
@@ -146,6 +149,8 @@ public sealed class StringItemsAttribute(int maxItemLength) : System.ComponentMo
 
 public sealed class CreateRecipeIngredientRequest
 {
+    public bool ExcludeFromNutrition { get; init; }
+
     [System.ComponentModel.DataAnnotations.Required]
     public Guid? IngredientId { get; init; }
 
@@ -185,7 +190,8 @@ public sealed record TermResponse(string Kind, string Slug, string NameEn, strin
 
 public sealed record ShopSectionResponse(string Slug, string NameEn, string NameDa, int Position, bool Perishable);
 
-public sealed record IngredientResponse(Guid Id, string NameEn, string NameDa, string ShopSectionSlug);
+public sealed record IngredientResponse(Guid Id, string NameEn, string NameDa, string ShopSectionSlug,
+    MealBook.Domain.Nutrition.NutritionProfile? Nutrition = null);
 
 public sealed class IngredientWriteRequest
 {

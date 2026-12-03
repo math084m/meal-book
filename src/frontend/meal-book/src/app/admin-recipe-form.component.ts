@@ -37,6 +37,7 @@ import { SelectFieldComponent } from './select-field.component';
           <div class="field"><span class="field-label">{{ i18n.t('form.course') }}</span><app-select-field [options]="catalog.options('course')" [(value)]="model.courses" [ariaLabel]="i18n.t('form.course')" /></div>
           <div class="field"><span class="field-label">{{ i18n.t('form.method') }}</span><app-select-field [options]="catalog.options('cookingMethod')" [(value)]="model.cookingMethods" [ariaLabel]="i18n.t('form.method')" /></div>
           <div class="field"><span class="field-label">{{ i18n.t('form.cuisine') }}</span><app-select-field [options]="catalog.options('cuisine')" [searchable]="true" [(value)]="model.cuisines" [ariaLabel]="i18n.t('form.cuisine')" /></div>
+          <p class="wide field-hint">{{ i18n.t('nutrition.recipeEditorHelp') }}</p>
           <label>{{ i18n.t('form.calories') }} <input name="calories" type="number" min="0" [(ngModel)]="model.caloriesPerServing" /></label>
           <label>{{ i18n.t('form.protein') }} <input name="protein" type="number" min="0" [(ngModel)]="model.proteinGramsPerServing" /></label>
           <label>{{ i18n.t('form.carbs') }} <input name="carbs" type="number" min="0" [(ngModel)]="model.carbohydratesGramsPerServing" /></label>
@@ -95,6 +96,10 @@ import { SelectFieldComponent } from './select-field.component';
                 <label>{{ i18n.t('form.ingredientNotes') }} <input [name]="'ingredientNotes' + ingredientIndex(section, ingredient)" [(ngModel)]="ingredient.notes" [placeholder]="i18n.t('form.ingredientNotes.placeholder')" /></label>
                 <button class="remove-button" type="button" (click)="removeIngredient(section, $index)" [disabled]="section.ingredients.length === 1" [attr.aria-label]="i18n.t('common.remove')">{{ i18n.t('common.remove') }}</button>
               </div>
+              <label class="nutrition-exclude">
+                <input type="checkbox" [name]="'excludeNutrition' + ingredientIndex(section, ingredient)" [(ngModel)]="ingredient.excludeFromNutrition" />
+                {{ i18n.t('nutrition.excludeIngredient') }}
+              </label>
             }
               <button class="button secondary small subsection-add-ingredient" type="button" (click)="addIngredient(section)">{{ i18n.t('form.addIngredient') }}</button>
           </div>
@@ -130,7 +135,9 @@ import { SelectFieldComponent } from './select-field.component';
     </form>
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  styles: `.field { display: flex; flex-direction: column; gap: 0.4rem; } .field-label { color: var(--label); font-size: 0.84rem; font-weight: 650; }`
+  styles: `.field { display: flex; flex-direction: column; gap: 0.4rem; } .field-label { color: var(--label); font-size: 0.84rem; font-weight: 650; }
+    .nutrition-exclude { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
+    .nutrition-exclude input { width: 1rem; min-height: 1rem; }`
 })
 export class AdminRecipeFormComponent implements OnInit {
   private readonly api = inject(RecipeApiService);
@@ -209,10 +216,10 @@ export class AdminRecipeFormComponent implements OnInit {
           courses: [...recipe.courses],
           cookingMethods: [...recipe.cookingMethods],
           cuisines: [...recipe.cuisines],
-          caloriesPerServing: recipe.caloriesPerServing ?? null,
-          proteinGramsPerServing: recipe.proteinGramsPerServing ?? null,
-          carbohydratesGramsPerServing: recipe.carbohydratesGramsPerServing ?? null,
-          fatGramsPerServing: recipe.fatGramsPerServing ?? null,
+          caloriesPerServing: recipe.manualNutrition ? recipe.manualNutrition.calories : recipe.caloriesPerServing ?? null,
+          proteinGramsPerServing: recipe.manualNutrition ? recipe.manualNutrition.protein : recipe.proteinGramsPerServing ?? null,
+          carbohydratesGramsPerServing: recipe.manualNutrition ? recipe.manualNutrition.carbohydrates : recipe.carbohydratesGramsPerServing ?? null,
+          fatGramsPerServing: recipe.manualNutrition ? recipe.manualNutrition.fat : recipe.fatGramsPerServing ?? null,
           isPublished: recipe.isPublished,
           sourceUrl: recipe.sourceUrl ?? '',
           tags: [...recipe.tags],
