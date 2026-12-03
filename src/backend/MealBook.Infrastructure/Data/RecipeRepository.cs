@@ -45,12 +45,6 @@ public sealed class RecipeRepository(RecipeDbContext db) : IRecipeRepository
             query = query.Where(recipe => recipe.Ingredients.Any(item => item.IngredientId == ingredientId));
         }
 
-        if (search.MaxCalories is { } maxCalories)
-        {
-            query = query.Where(recipe =>
-                recipe.CaloriesPerServing != null && recipe.CaloriesPerServing <= maxCalories);
-        }
-
         var recipes = await query.ToListAsync(cancellationToken);
         var views = await AddStatisticsAsync(recipes, cancellationToken);
 

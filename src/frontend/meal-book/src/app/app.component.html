@@ -9,6 +9,7 @@
       @if (auth.currentUser()) {
         <a routerLink="/plan" routerLinkActive="active">{{ i18n.t('nav.plan') }}@if (plan.count()) { <span class="nav-badge">{{ plan.count() }}</span> }</a>
         <a routerLink="/history" routerLinkActive="active">{{ i18n.t('nav.history') }}</a>
+        <a routerLink="/nutrition" routerLinkActive="active">{{ i18n.t('nutrition.title') }}</a>
         @if (auth.currentUser()?.isAdmin) {
           <div class="menu">
             <button class="menu-trigger" type="button" aria-haspopup="menu" [attr.aria-expanded]="openMenu() === 'admin'" (click)="toggleMenu('admin')">{{ i18n.t('nav.admin') }} <span aria-hidden="true">▾</span></button>
@@ -17,6 +18,7 @@
                 <a role="menuitem" routerLink="/admin/recipes/new">{{ i18n.t('nav.add') }}</a>
                 <a role="menuitem" routerLink="/admin/recipes/drafts">{{ i18n.t('nav.drafts') }}</a>
                 <a role="menuitem" routerLink="/admin/ingredients">{{ i18n.t('nav.ingredients') }}</a>
+                <a role="menuitem" routerLink="/admin/nutrition-import">{{ i18n.t('nutrition.importTitle') }}</a>
               </div>
             }
           </div>

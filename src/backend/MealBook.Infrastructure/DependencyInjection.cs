@@ -41,6 +41,8 @@ public static class DependencyInjection
             return new MealBook.Infrastructure.Storage.FileSystemImageStorage(localPath);
         });
         services.AddScoped<ICatalogRepository, CatalogRepository>();
+        services.AddSingleton<MealBook.Application.Nutrition.INutritionDataset, MealBook.Infrastructure.Nutrition.NutritionDataset>();
+        services.AddScoped<MealBook.Application.Nutrition.INutritionRepository, NutritionRepository>();
         services.AddScoped<MealBook.Application.Planning.IMealPlanRepository, MealPlanRepository>();
         services.AddScoped<MealBook.Application.Favorites.IFavoriteRepository, FavoriteRepository>();
         services.AddScoped<MealBook.Application.Pantry.IPantryRepository, PantryRepository>();

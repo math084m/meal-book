@@ -1,0 +1,156 @@
+<section class="page-heading">
+  <p class="eyebrow">{{ i18n.t('nutrition.eyebrow') }}</p>
+  <h1>{{ i18n.t('nutrition.title') }}</h1>
+  <p class="intro">{{ i18n.t('nutrition.privateHelp') }}</p>
+</section>
+<div class="tracker">
+  <label class="date-picker">{{ i18n.t('nutrition.date') }}
+    <input type="date" min="1900-01-01" max="2200-12-31" [(ngModel)]="date" (change)="loadDiary()" [disabled]="busy()" />
+  </label>
+  @if (error()) { <p class="error-message" role="alert">{{ i18n.t('nutrition.failed') }}</p> }
+  @if (saved()) { <p class="success-message" role="status">{{ i18n.t('nutrition.saved') }}</p> }
+  @if (loading()) { <p role="status">{{ i18n.t('nutrition.loading') }}</p> }
+  @if (diary(); as day) {
+    <section class="totals" [attr.aria-label]="i18n.t('nutrition.totals')">
+      @for (field of fields; track field.key) {
+        <article class="detail-card">
+          <h2>{{ i18n.t(field.label) }}</h2>
+          <p class="total">{{ total(field.key) }} <small>{{ field.unit }}</small></p>
+          @if (field.key === 'calories') { <p class="muted">{{ kilojoules() }} kJ</p> }
+          @if (day.goals[field.key] != null) {
+            <p class="muted">{{ i18n.t('nutrition.goal') }}: {{ format(day.goals[field.key]) }} {{ field.unit }}</p>
+          }
+        </article>
+      }
+    </section>
+    <p class="field-hint">{{ i18n.t('nutrition.unknownHelp') }}</p>
+  }
+
+  <section class="detail-card">
+    <h2>{{ i18n.t('nutrition.addEntry') }}</h2>
+    <form (ngSubmit)="addEntry()" #entryForm="ngForm">
+      <div class="form-grid">
+        <label>{{ i18n.t('nutrition.foodType') }}
+          <select name="source" [(ngModel)]="source" (change)="changeSource()">
+            <option value="recipe">{{ i18n.t('nutrition.recipe') }}</option>
+            <option value="ingredient">{{ i18n.t('nutrition.ingredient') }}</option>
+            <option value="food">{{ i18n.t('nutrition.personalFood') }}</option>
+            <option value="manual">{{ i18n.t('nutrition.manual') }}</option>
+          </select>
+        </label>
+        @if (source === 'manual') {
+          <label>{{ i18n.t('nutrition.name') }}<input name="manualName" [(ngModel)]="manualName" required maxlength="200" /></label>
+        } @else {
+          <div class="field">
+            <span class="field-label">{{ i18n.t('nutrition.chooseFood') }}</span>
+            <app-select-field [options]="choices()" [searchable]="true" [multiple]="false" [value]="selection"
+              (valueChange)="select($event)" [ariaLabel]="i18n.t('nutrition.chooseFood')" />
+          </div>
+        }
+        <label>{{ i18n.t('nutrition.meal') }}
+          <select name="meal" [(ngModel)]="meal">
+            @for (item of meals; track item) { <option [value]="item">{{ i18n.t(mealLabel(item)) }}</option> }
+          </select>
+        </label>
+        <label>{{ source === 'recipe' ? i18n.t('nutrition.portionsEaten') : i18n.t('nutrition.quantity') }}
+          <input name="quantity" type="number" min="0.001" max="100000" step="0.001" [(ngModel)]="quantity" required />
+        </label>
+        @if (source === 'ingredient' || source === 'food') {
+          <label>{{ i18n.t('form.unit') }}
+            <select name="unit" [(ngModel)]="unit">
+              <option value="g">g</option><option value="ml">ml</option>
+              <option value="piece">{{ i18n.t('nutrition.pieces') }}</option>
+              <option value="tsp">tsp</option><option value="tbsp">tbsp</option>
+            </select>
+          </label>
+        }
+      </div>
+      @if (source === 'manual') {
+        <p>{{ i18n.t('nutrition.perPortion') }}</p>
+        <app-nutrition-fields [(value)]="manualNutrition" />
+      }
+      <button class="button" type="submit" [disabled]="busy() || loading() || entryForm.invalid || (source !== 'manual' && !selection.length)">
+        {{ i18n.t('nutrition.addEntry') }}
+      </button>
+    </form>
+  </section>
+
+  @if (diary(); as day) {
+    <section class="detail-card">
+      <h2>{{ i18n.t('nutrition.diary') }}</h2>
+      @if (!day.entries.length) { <p class="muted">{{ i18n.t('nutrition.empty') }}</p> }
+      @for (group of meals; track group) {
+        @if (entries(group).length) {
+          <h3>{{ i18n.t(mealLabel(group)) }}</h3>
+          @for (entry of entries(group); track entry.id) {
+            <article class="diary-entry">
+              <div>
+                <strong>{{ entry.name }}</strong>
+                <p class="muted">{{ format(entry.quantity) }} {{ entry.unit }} · {{ format(entry.nutrition.calories) }} kcal</p>
+                <p class="muted">{{ i18n.t('nutrition.protein') }} {{ format(entry.nutrition.protein) }} g ·
+                  {{ i18n.t('nutrition.carbohydrates') }} {{ format(entry.nutrition.carbohydrates) }} g ·
+                  {{ i18n.t('nutrition.fat') }} {{ format(entry.nutrition.fat) }} g</p>
+              </div>
+              @if (editingId === entry.id) {
+                <form class="entry-edit" (ngSubmit)="saveEntry(entry)" #editForm="ngForm">
+                  <label>{{ i18n.t('nutrition.quantity') }}
+                    <input type="number" name="editQuantity" min="0.001" max="100000" step="0.001" [(ngModel)]="editQuantity" required />
+                  </label>
+                  <label>{{ i18n.t('nutrition.date') }}
+                    <input type="date" name="editDate" min="1900-01-01" max="2200-12-31" [(ngModel)]="editDate" required />
+                  </label>
+                  <label>{{ i18n.t('nutrition.meal') }}
+                    <select name="editMeal" [(ngModel)]="editMeal">
+                      @for (item of meals; track item) { <option [value]="item">{{ i18n.t(mealLabel(item)) }}</option> }
+                    </select>
+                  </label>
+                  <button class="button small" type="submit" [disabled]="busy() || editForm.invalid">{{ i18n.t('common.save') }}</button>
+                  <button class="button secondary small" type="button" (click)="editingId = null">{{ i18n.t('common.cancel') }}</button>
+                </form>
+              } @else {
+                <div class="entry-actions">
+                  <button class="button secondary small" type="button" (click)="startEdit(entry)" [disabled]="busy()">{{ i18n.t('detail.edit') }}</button>
+                  <button class="button danger small" type="button" (click)="removeEntry(entry)" [disabled]="busy()">{{ i18n.t('common.remove') }}</button>
+                </div>
+              }
+            </article>
+          }
+        }
+      }
+    </section>
+  }
+
+  <details class="detail-card">
+    <summary>{{ i18n.t('nutrition.goals') }}</summary>
+    <p class="muted">{{ i18n.t('nutrition.goalsHelp') }}</p>
+    <form (ngSubmit)="saveGoals()">
+      <app-nutrition-fields [(value)]="goals" />
+      <button class="button" type="submit" [disabled]="busy() || !diary()">{{ i18n.t('common.save') }}</button>
+    </form>
+  </details>
+
+  <details class="detail-card">
+    <summary>{{ i18n.t('nutrition.myFoods') }}</summary>
+    <p class="muted">{{ i18n.t('nutrition.myFoodsHelp') }}</p>
+    <form (ngSubmit)="saveFood()" #foodForm="ngForm">
+      <div class="form-grid">
+        <label>{{ i18n.t('nutrition.name') }}<input name="foodName" [(ngModel)]="foodName" required maxlength="200" /></label>
+        <label>{{ i18n.t('nutrition.brand') }}<input name="foodBrand" [(ngModel)]="foodBrand" maxlength="100" /></label>
+      </div>
+      <app-nutrition-profile [(value)]="foodNutrition" />
+      <div class="entry-actions">
+        <button class="button" type="submit" [disabled]="busy() || foodForm.invalid">{{ i18n.t('common.save') }}</button>
+        @if (foodId) { <button class="button secondary" type="button" (click)="resetFood()">{{ i18n.t('common.cancel') }}</button> }
+      </div>
+    </form>
+    @for (food of foods(); track food.id) {
+      <div class="diary-entry">
+        <span>{{ food.brand ? food.brand + ': ' : '' }}{{ food.name }}</span>
+        <div class="entry-actions">
+          <button class="button secondary small" type="button" (click)="editFood(food)" [disabled]="busy()">{{ i18n.t('detail.edit') }}</button>
+          <button class="button danger small" type="button" (click)="removeFood(food)" [disabled]="busy()">{{ i18n.t('common.remove') }}</button>
+        </div>
+      </div>
+    }
+  </details>
+</div>

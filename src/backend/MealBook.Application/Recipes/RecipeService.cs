@@ -1,4 +1,6 @@
 using System.Text.Json;
+using MealBook.Application.Nutrition;
+using MealBook.Domain.Nutrition;
 using MealBook.Domain.Recipes;
 using Microsoft.Extensions.Logging;
 
@@ -37,7 +39,9 @@ public sealed class RecipeService(
     {
         var recipes = await repository.GetAllAsync(search, cancellationToken);
         var map = await CreateMapperAsync(recipes, search.Lang, cancellationToken);
-        return recipes.Select(map).Select(ToSummary).ToArray();
+        return recipes.Select(map)
+            .Where(recipe => search.MaxCalories is not { } maximum || recipe.CaloriesPerServing <= maximum)
+            .Select(ToSummary).ToArray();
     }
 
     public async Task<RecipeResponse?> GetByIdAsync(
@@ -409,7 +413,8 @@ public sealed class RecipeService(
                 ingredient.Unit,
                 ingredient.Section,
                 ingredient.Notes,
-                position);
+                position,
+                ingredient.ExcludeFromNutrition);
         }).ToList();
 
         return Recipe.Create(
@@ -442,6 +447,10 @@ public sealed class RecipeService(
         var content = ReadContent(recipe, translation);
         var displayLanguage = content is null ? recipe.Language : translation!.Language;
         var ingredients = recipe.Ingredients.OrderBy(ingredient => ingredient.Position).ToArray();
+        var calculation = RecipeNutritionCalculator.Calculate(recipe, catalogIngredients);
+        var manual = new NutritionAmounts(recipe.CaloriesPerServing, recipe.ProteinGramsPerServing,
+            recipe.CarbohydratesGramsPerServing, recipe.FatGramsPerServing);
+        var nutrition = calculation.PerServing ?? manual;
         return new RecipeResponse(
             recipe.Id,
             content?.Name ?? recipe.Name,
@@ -453,10 +462,10 @@ public sealed class RecipeService(
             recipe.TermsOf(TermKinds.Course).ToArray(),
             recipe.TermsOf(TermKinds.CookingMethod).ToArray(),
             recipe.TermsOf(TermKinds.Cuisine).ToArray(),
-            recipe.CaloriesPerServing,
-            recipe.ProteinGramsPerServing,
-            recipe.CarbohydratesGramsPerServing,
-            recipe.FatGramsPerServing,
+            RecipeNutritionCalculator.Round(nutrition.Calories),
+            RecipeNutritionCalculator.Round(nutrition.Protein),
+            RecipeNutritionCalculator.Round(nutrition.Carbohydrates),
+            RecipeNutritionCalculator.Round(nutrition.Fat),
             recipe.AddedAt,
             recipe.IsPublished,
             recipe.SourceUrl,
@@ -478,7 +487,8 @@ public sealed class RecipeService(
                         translated?.Unit ?? ingredient.Unit,
                         content is null ? ingredient.Section : translated?.Section,
                         content is null ? ingredient.Notes : translated?.Notes,
-                        ingredient.IngredientId);
+                        ingredient.IngredientId,
+                        ingredient.ExcludeFromNutrition);
                 })
                 .ToArray(),
             content?.Steps
@@ -493,7 +503,9 @@ public sealed class RecipeService(
                 : null,
             ingredients.Length,
             recipe.Steps.Count,
-            view.RatingCount);
+            view.RatingCount,
+            calculation,
+            manual);
     }
 
     // Lists and the dashboard only carry what a card needs, so one request cannot dump the whole

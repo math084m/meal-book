@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { I18nService } from './i18n.service';
+import type { NutritionAmounts } from './nutrition.service';
 
 export interface RecipeIngredient {
   ingredientId?: string | null;
@@ -10,6 +11,7 @@ export interface RecipeIngredient {
   unit: string;
   section?: string | null;
   notes?: string | null;
+  excludeFromNutrition?: boolean;
 }
 
 export interface Recipe {
@@ -34,6 +36,8 @@ export interface Recipe {
   recentCookCount: number;
   averageRating?: number | null;
   ratingCount: number;
+  nutritionCalculation?: { isComplete: boolean; perServing: NutritionAmounts | null; missingIngredients: string[] };
+  manualNutrition?: NutritionAmounts;
   tags: string[];
   ingredients: RecipeIngredient[];
   steps: string[];

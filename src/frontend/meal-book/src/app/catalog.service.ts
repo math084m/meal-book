@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 import { I18nService } from './i18n.service';
+import type { NutritionProfile } from './nutrition.service';
 
 export type TermKind = 'mealType' | 'course' | 'cookingMethod' | 'cuisine' | 'tag';
 
@@ -17,6 +18,7 @@ export interface CatalogIngredient {
   nameEn: string;
   nameDa: string;
   shopSectionSlug: string;
+  nutrition?: NutritionProfile | null;
 }
 
 export interface ShopSection {

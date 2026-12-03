@@ -50,6 +50,9 @@ import { RecipeCommentsComponent } from './recipe-comments.component';
           }
           <app-favorite-button [recipeId]="item.id" />
           <app-plan-button [recipeId]="item.id" />
+          @if (auth.currentUser()) {
+            <a class="button secondary" routerLink="/nutrition" [queryParams]="{ recipeId: item.id }">{{ i18n.t('nutrition.logRecipe') }}</a>
+          }
         </div>
       </section>
 
@@ -73,6 +76,7 @@ import { RecipeCommentsComponent } from './recipe-comments.component';
                 @for (ingredient of group.ingredients; track $index) {
                   <li><strong>{{ amount(ingredient, item.servings) }}</strong> {{ ingredient.name }}
                     @if (ingredient.notes) { <span class="muted">— {{ ingredient.notes }}</span> }
+                    @if (ingredient.excludeFromNutrition) { <span class="muted"> ({{ i18n.t('nutrition.excluded') }})</span> }
                   </li>
                 }
               </ul>
@@ -81,14 +85,20 @@ import { RecipeCommentsComponent } from './recipe-comments.component';
               <h3>{{ i18n.t('detail.equipment') }}</h3>
               <ul class="plain-list">@for (tool of item.equipment; track tool) { <li>{{ tool }}</li> }</ul>
             }
-            @if (item.caloriesPerServing || item.proteinGramsPerServing || item.carbohydratesGramsPerServing || item.fatGramsPerServing) {
+            @if (item.caloriesPerServing != null || item.proteinGramsPerServing != null || item.carbohydratesGramsPerServing != null || item.fatGramsPerServing != null) {
               <h3>{{ i18n.t('detail.nutrition') }}</h3>
               <p class="muted">
-                @if (item.caloriesPerServing) { {{ i18n.t('detail.kcal', { n: item.caloriesPerServing }) }} }
-                @if (item.proteinGramsPerServing) { · {{ i18n.t('detail.protein', { n: item.proteinGramsPerServing }) }} }
-                @if (item.carbohydratesGramsPerServing) { · {{ i18n.t('detail.carbs', { n: item.carbohydratesGramsPerServing }) }} }
-                @if (item.fatGramsPerServing) { · {{ i18n.t('detail.fat', { n: item.fatGramsPerServing }) }} }
+                @if (item.caloriesPerServing != null) { {{ i18n.t('detail.kcal', { n: item.caloriesPerServing }) }} }
+                @if (item.proteinGramsPerServing != null) { · {{ i18n.t('detail.protein', { n: item.proteinGramsPerServing }) }} }
+                @if (item.carbohydratesGramsPerServing != null) { · {{ i18n.t('detail.carbs', { n: item.carbohydratesGramsPerServing }) }} }
+                @if (item.fatGramsPerServing != null) { · {{ i18n.t('detail.fat', { n: item.fatGramsPerServing }) }} }
               </p>
+            }
+            @if (item.nutritionCalculation; as calculation) {
+              <p class="field-hint">{{ i18n.t(calculation.isComplete ? 'nutrition.calculated' : 'nutrition.manualFallback') }}</p>
+              @if (calculation.missingIngredients.length) {
+                <p class="field-hint">{{ i18n.t('nutrition.missingData') }}: {{ calculation.missingIngredients.join(', ') }}</p>
+              }
             }
           </section>
         </aside>
