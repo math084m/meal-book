@@ -240,6 +240,7 @@ export class PlanComponent {
       next: () => {
         this.customName = '';
         this.customQuantity = null;
+        this.customUnit = '';
         this.customError.set(false);
       },
       error: () => this.customError.set(true)
