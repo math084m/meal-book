@@ -403,10 +403,12 @@ Use managed PostgreSQL or another persistent database for production recipes.
 ## Local recipe-editing MCP
 
 The local MCP server lets Copilot search and edit published recipes and drafts,
-and look up ingredients and taxonomy terms. It uses the existing admin API;
-no backend deployment is needed. Edits to published recipes go live immediately
-and trigger the normal translation flow. Drafts remain drafts, and the MCP
-does not expose publishing or deletion.
+look up ingredients and taxonomy terms, and set ingredient nutrition and unit
+conversions (from the bundled DTU dataset or manual values). It uses the
+existing admin API; no backend deployment is needed. Edits to published recipes
+and ingredient nutrition go live immediately; recipe edits trigger the normal
+translation flow. Drafts remain drafts, and the MCP does not expose publishing
+or deletion.
 
 On Windows, from the repository root:
 

@@ -86,7 +86,7 @@ class MealBookApi {
     this.loginPromise = null;
   }
 
-  async send(path, { method = 'GET', body, token, login = false } = {}) {
+  async send(path, { method = 'GET', body, token, login = false, subject = 'recipe' } = {}) {
     const headers = { Accept: 'application/json', 'User-Agent': userAgent };
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
@@ -105,7 +105,7 @@ class MealBookApi {
         signal: AbortSignal.timeout(90000)
       });
     } catch {
-      const suffix = method === 'PUT' ? ' The update may have succeeded; check the recipe before retrying.' : '';
+      const suffix = method === 'PUT' ? ` The update may have succeeded; check the ${subject} before retrying.` : '';
       throw new ToolError(`Could not reach Meal Book or the request timed out.${suffix}`);
     }
 
@@ -131,15 +131,18 @@ class MealBookApi {
         }
       }
       const suffix = method === 'PUT' && response.status >= 500
-        ? ' The update may have succeeded; check the recipe before retrying.'
+        ? ` The update may have succeeded; check the ${subject} before retrying.`
         : '';
       throw new ToolError(`Meal Book request failed (HTTP ${response.status})${detail}.${suffix}`, response.status);
     }
 
+    if (response.status === 204) {
+      return null;
+    }
     try {
       return await response.json();
     } catch {
-      const suffix = method === 'PUT' ? ' The update may have succeeded; check the recipe before retrying.' : '';
+      const suffix = method === 'PUT' ? ` The update may have succeeded; check the ${subject} before retrying.` : '';
       throw new ToolError(`Meal Book returned an invalid response.${suffix}`);
     }
   }
@@ -233,6 +236,34 @@ const changesSchema = writeSchema.omit({ isPublished: true }).partial().refine(
 const recipeIdSchema = z.string().uuid().describe('Recipe ID returned by search_recipes.');
 const revisionSchema = z.string().regex(/^[0-9a-f]{64}$/).describe('Revision from the most recent get_recipe result.');
 const writeFields = Object.keys(writeSchema.shape);
+const nutritionSchema = z.object({
+  basisUnit: z.enum(['g', 'ml']).describe('Whether the per-100 values are per 100 g or per 100 ml.'),
+  caloriesPer100: z.number().min(0).max(1000).nullable(),
+  proteinPer100: z.number().min(0).max(200).nullable(),
+  carbohydratesPer100: z.number().min(0).max(200).nullable(),
+  fatPer100: z.number().min(0).max(200).nullable(),
+  gramsPerPiece: z.number().min(0.001).max(1000000).nullable()
+    .describe('Weight of one piece/clove; enables piece, stk, clove and fed units.'),
+  gramsPerMl: z.number().min(0.001).max(100).nullable()
+    .describe('Density; converts between weight and volume units such as tsp, tbsp, ml and g.'),
+  source: z.string().max(300).nullable(),
+  sourceUrl: z.string().url().max(2048).nullable(),
+  sourceFoodId: z.string().max(100).nullable()
+}).strict();
+const nutritionFields = Object.keys(nutritionSchema.shape);
+const macroFields = ['caloriesPer100', 'proteinPer100', 'carbohydratesPer100', 'fatPer100'];
+const sourceFields = ['source', 'sourceUrl', 'sourceFoodId'];
+const completeNutritionSchema = nutritionSchema.superRefine((value, context) => {
+  if (value.basisUnit === 'g' && ['proteinPer100', 'carbohydratesPer100', 'fatPer100'].some(field => value[field] > 100)) {
+    context.addIssue({ code: 'custom', message: 'Macros per 100 g cannot exceed 100 g.' });
+  }
+});
+
+function nutritionProfile(value) {
+  const result = Object.fromEntries(nutritionFields.map(field => [field, value?.[field] ?? null]));
+  result.basisUnit = value?.basisUnit ?? 'g';
+  return result;
+}
 
 function writableRecipe(recipe) {
   if (!recipe || recipe.isTranslated !== false || recipe.displayLanguage !== recipe.language) {
@@ -345,6 +376,76 @@ function createServer(api) {
     const matches = ingredients.filter(item =>
       [item.nameEn, item.nameDa].some(name => typeof name === 'string' && name.toLocaleLowerCase().includes(needle)));
     return { total: matches.length, ingredients: matches.slice(0, limit) };
+  }));
+
+  server.registerTool('search_nutrition_dataset', {
+    description: 'Search the bundled DTU Danish food composition dataset (English or Danish names) for nutrition values per 100 g/ml. Use a returned food id with set_ingredient_nutrition.',
+    inputSchema: z.object({
+      query: nonBlank.max(200),
+      limit: z.number().int().min(1).max(100).optional()
+    }).strict(),
+    annotations: readOnly
+  }, tool(async ({ query, limit = 20 }) => {
+    const params = new URLSearchParams({ query: query.trim(), limit: String(limit) });
+    const dataset = await api.request(`api/nutrition/dataset?${params}`, { authenticated: true });
+    if (!Array.isArray(dataset?.foods)) {
+      throw new ToolError('Meal Book returned an invalid nutrition dataset response.');
+    }
+    return { dataset: dataset.name, citation: dataset.citation, foods: dataset.foods };
+  }));
+
+  server.registerTool('set_ingredient_nutrition', {
+    description: 'Set nutrition and unit conversions for a catalog ingredient. Recipe nutrition is calculated from these values. Optionally start from a DTU dataset food; supplied nutrition fields override the starting values (dataset food, else the current profile), and omitted fields are kept. Existing gramsPerPiece/gramsPerMl are kept unless overridden. Changes go live immediately.',
+    inputSchema: z.object({
+      ingredientId: z.string().uuid().describe('Ingredient ID returned by find_ingredients.'),
+      datasetFoodId: z.string().trim().min(1).max(100).optional()
+        .describe('Food id returned by search_nutrition_dataset.'),
+      nutrition: nutritionSchema.partial().optional()
+        .describe('Fields to set. Use null to clear a field.')
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }
+  }, tool(async ({ ingredientId, datasetFoodId, nutrition = {} }) => {
+    if (!datasetFoodId && Object.keys(nutrition).length === 0) {
+      throw new ToolError('Provide datasetFoodId or at least one nutrition field.');
+    }
+    const findIngredient = async () => {
+      const ingredients = await api.request('api/ingredients');
+      if (!Array.isArray(ingredients)) {
+        throw new ToolError('Meal Book returned an invalid ingredient catalog.');
+      }
+      return ingredients.find(item => typeof item.id === 'string' && item.id.toLowerCase() === ingredientId.toLowerCase());
+    };
+    const current = await findIngredient();
+    if (!current) {
+      throw new ToolError('Ingredient not found. Use find_ingredients to get a valid ID.');
+    }
+    const previous = current.nutrition ? nutritionProfile(current.nutrition) : null;
+
+    let base = previous ?? nutritionProfile(null);
+    if (datasetFoodId) {
+      const params = new URLSearchParams({ query: datasetFoodId, limit: '100' });
+      const dataset = await api.request(`api/nutrition/dataset?${params}`, { authenticated: true });
+      const food = dataset?.foods?.find?.(item => item.id === datasetFoodId);
+      if (!food) {
+        throw new ToolError('Dataset food not found. Use search_nutrition_dataset to get a valid food id.');
+      }
+      base = { ...nutritionProfile(food.nutrition), gramsPerPiece: base.gramsPerPiece, gramsPerMl: base.gramsPerMl };
+    } else if (macroFields.some(field => field in nutrition) && !sourceFields.some(field => field in nutrition)) {
+      // Manually entered values no longer come from the previous source.
+      base = { ...base, source: null, sourceUrl: null, sourceFoodId: null };
+    }
+
+    const parsed = completeNutritionSchema.safeParse({ ...base, ...nutrition });
+    if (!parsed.success) {
+      throw new ToolError(`Invalid nutrition: ${parsed.error.issues.map(issue => `${issue.path.join('.') || 'nutrition'}: ${issue.message}`).join('; ')}`);
+    }
+    await api.request(`api/ingredients/${ingredientId}/nutrition`, {
+      method: 'PUT',
+      body: parsed.data,
+      authenticated: true,
+      subject: 'ingredient'
+    });
+    return { ingredient: await findIngredient(), previousNutrition: previous };
   }));
 
   server.registerTool('list_terms', {
