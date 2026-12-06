@@ -81,7 +81,10 @@ public static class DependencyInjection
                     Username = Uri.UnescapeDataString(credentials[0]),
                     Password = Uri.UnescapeDataString(credentials[1]),
                     Database = database,
-                    SslMode = ResolveSslMode(uri)
+                    SslMode = ResolveSslMode(uri),
+                    // The production database has 256 MB RAM; each backend uses ~20 MB.
+                    MaxPoolSize = 10,
+                    ConnectionIdleLifetime = 60
                 }.ConnectionString;
             }
         }
