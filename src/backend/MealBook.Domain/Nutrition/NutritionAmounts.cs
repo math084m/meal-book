@@ -13,11 +13,11 @@ public sealed record NutritionAmounts(decimal? Calories, decimal? Protein, decim
     public NutritionAmounts Scale(decimal factor) =>
         new(Calories * factor, Protein * factor, Carbohydrates * factor, Fat * factor);
 
-    public static NutritionAmounts Total(IEnumerable<NutritionAmounts> items, bool knownOnly = false)
+    public static NutritionAmounts Total(IEnumerable<NutritionAmounts> items)
     {
         var values = items.ToArray();
         decimal? Sum(Func<NutritionAmounts, decimal?> select) =>
-            knownOnly || values.All(value => select(value).HasValue)
+            values.All(value => select(value).HasValue)
                 ? values.Sum(value => select(value) ?? 0)
                 : null;
         return new(Sum(value => value.Calories), Sum(value => value.Protein),
@@ -53,6 +53,8 @@ public sealed record NutritionProfile(
             case "cl": millilitres = quantity * 10; break;
             case "dl": millilitres = quantity * 100; break;
             case "l": case "litre": case "litres": millilitres = quantity * 1000; break;
+            case "pinch": case "pinches": case "knivspids": millilitres = quantity * 0.3125m; break;
+            case "dash": millilitres = quantity * 0.625m; break;
             case "tsp": case "tsk": millilitres = quantity * 5; break;
             case "tbsp": case "spsk": millilitres = quantity * 15; break;
             case "piece": case "pieces": case "stk": case "clove": case "cloves": case "fed":

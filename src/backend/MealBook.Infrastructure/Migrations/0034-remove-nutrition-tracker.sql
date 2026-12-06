@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS "FoodDiaryEntries";
+DROP TABLE IF EXISTS "UserFoods";
+DROP TABLE IF EXISTS "NutritionGoals";

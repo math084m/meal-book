@@ -19,6 +19,9 @@ public sealed class NutritionCalculationTests
     [InlineData("spsk", 2, 30)]
     [InlineData("tsp", 2, 10)]
     [InlineData("dl", 1, 100)]
+    [InlineData("pinch", 16, 5)]
+    [InlineData("knivspids", 16, 5)]
+    [InlineData("dash", 8, 5)]
     [InlineData("pieces", 2, 50)]
     public void ConvertsMetricAmountsWithExplicitDensityAndPieceWeight(string unit, decimal amount, decimal calories)
     {
@@ -37,13 +40,12 @@ public sealed class NutritionCalculationTests
         Assert.Equal(100, total.Calories);
         Assert.Null(total.Protein);
         Assert.Equal(0, total.Carbohydrates);
-        Assert.Equal(0, NutritionAmounts.Total([total], knownOnly: true).Protein);
         var liquid = profile with { BasisUnit = "ml", GramsPerMl = 2 };
         Assert.Equal(50, liquid.ForAmount(100, "g")!.Calories);
     }
 
     [Fact]
-    public void DanishCultureValidatesDatesAndFractionalLimitsWithoutRoundingQuantities()
+    public void DanishCultureValidatesFractionalProfileLimits()
     {
         var before = CultureInfo.CurrentCulture;
         try
@@ -51,10 +53,6 @@ public sealed class NutritionCalculationTests
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("da-DK");
             var profile = new NutritionProfileRequest { GramsPerPiece = 0.5m, GramsPerMl = 0.9m };
             Assert.True(Validator.TryValidateObject(profile, new(profile), [], true));
-            var entry = new DiaryAmountRequest { Date = new(2026, 6, 1), Quantity = 0.125m };
-            Assert.True(Validator.TryValidateObject(entry, new(entry), [], true));
-            entry = new() { Date = new(2026, 6, 1), Quantity = 0.1234m };
-            Assert.False(Validator.TryValidateObject(entry, new(entry), [], true));
         }
         finally { CultureInfo.CurrentCulture = before; }
     }
@@ -63,67 +61,12 @@ public sealed class NutritionCalculationTests
 [Collection(ApiCollection.Name)]
 public sealed class NutritionApiTests(MealBookApiFixture fixture)
 {
-    private const string Date = "2026-06-01";
-
     [Fact]
-    public async Task PrivateFoodsAndDiaryKeepSnapshotsAndRejectOtherAccounts()
-    {
-        using var owner = await ClientAsync();
-        using var other = await ClientAsync();
-        using var anonymous = fixture.Factory.CreateClient();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/nutrition/diary?date={Date}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync("/api/nutrition/dataset")).StatusCode);
-        var food = await JsonAsync(await owner.PostAsJsonAsync("/api/nutrition/foods", new
-        {
-            name = "Yoghurt", brand = "Local dairy", nutrition = Profile(80)
-        }));
-        var foodId = food.GetProperty("id").GetGuid();
-        Assert.Empty((await JsonAsync(await other.GetAsync("/api/nutrition/foods"))).EnumerateArray());
-        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"/api/nutrition/foods/{foodId}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"/api/nutrition/foods/{foodId}",
-            new { name = "Changed", nutrition = Profile(1) })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync("/api/nutrition/diary",
-            new { date = Date, meal = "breakfast", quantity = 100, unit = "g", foodId })).StatusCode);
-
-        var entry = await JsonAsync(await owner.PostAsJsonAsync("/api/nutrition/diary",
-            new { date = Date, meal = "breakfast", quantity = 150, unit = "g", foodId }));
-        var entryId = entry.GetProperty("id").GetGuid();
-        Assert.Equal(120, entry.GetProperty("nutrition").GetProperty("calories").GetDecimal());
-        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"/api/nutrition/diary/{entryId}",
-            new { date = Date, meal = "snack", quantity = 1 })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"/api/nutrition/diary/{entryId}")).StatusCode);
-        await JsonAsync(await owner.PutAsJsonAsync($"/api/nutrition/foods/{foodId}",
-            new { name = "Changed", nutrition = Profile(200) }));
-        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/nutrition/foods/{foodId}")).StatusCode);
-        entry = await JsonAsync(await owner.PutAsJsonAsync($"/api/nutrition/diary/{entryId}",
-            new { date = Date, meal = "snack", quantity = 200 }));
-        Assert.Equal(160, entry.GetProperty("nutrition").GetProperty("calories").GetDecimal());
-        Assert.Equal("Local dairy: Yoghurt", entry.GetProperty("name").GetString());
-        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync("/api/nutrition/goals",
-            new { calories = 2200, protein = 100 })).StatusCode);
-        var diary = await DiaryAsync(owner);
-        Assert.Equal(160, diary.GetProperty("totals").GetProperty("calories").GetDecimal());
-        Assert.Equal(2200, diary.GetProperty("goals").GetProperty("calories").GetDecimal());
-        var others = await DiaryAsync(other);
-        Assert.Empty(others.GetProperty("entries").EnumerateArray());
-        Assert.Equal(JsonValueKind.Null, others.GetProperty("goals").GetProperty("calories").ValueKind);
-        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync("/api/nutrition/goals", new { })).StatusCode);
-        Assert.Equal(JsonValueKind.Null, (await DiaryAsync(owner)).GetProperty("goals").GetProperty("calories").ValueKind);
-        await JsonAsync(await owner.PutAsJsonAsync($"/api/nutrition/diary/{entryId}",
-            new { date = "2026-06-02", meal = "lunch", quantity = 50 }));
-        Assert.Empty((await DiaryAsync(owner)).GetProperty("entries").EnumerateArray());
-        var moved = await JsonAsync(await owner.GetAsync("/api/nutrition/diary?date=2026-06-02"));
-        Assert.Equal(40, moved.GetProperty("totals").GetProperty("calories").GetDecimal());
-        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/nutrition/diary/{entryId}")).StatusCode);
-        moved = await JsonAsync(await owner.GetAsync("/api/nutrition/diary?date=2026-06-02"));
-        Assert.Empty(moved.GetProperty("entries").EnumerateArray());
-    }
-
-    [Fact]
-    public async Task RecipeRecalculatesFromIngredientsButPreservesFallbackAndHistoricalDiary()
+    public async Task RecipeRecalculatesFromIngredientsButPreservesFallback()
     {
         using var admin = await ClientAsync(admin: true);
         using var user = await ClientAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await user.GetAsync("/api/nutrition/dataset")).StatusCode);
         var ingredientId = await IngredientAsync(admin);
         Assert.Equal(HttpStatusCode.Forbidden, (await user.PutAsJsonAsync(
             $"/api/ingredients/{ingredientId}/nutrition", Profile(100))).StatusCode);
@@ -148,9 +91,6 @@ public sealed class NutritionApiTests(MealBookApiFixture fixture)
         Assert.Equal(777, recipe.GetProperty("manualNutrition").GetProperty("calories").GetInt32());
         var filtered = await JsonAsync(await user.GetAsync($"/api/recipes?search={Uri.EscapeDataString(name)}&maxCalories=200"));
         Assert.Contains(filtered.EnumerateArray(), item => item.GetProperty("id").GetGuid() == recipeId);
-        var logged = await JsonAsync(await user.PostAsJsonAsync("/api/nutrition/diary",
-            new { date = Date, meal = "dinner", quantity = 2, unit = "serving", recipeId }));
-        Assert.Equal(300, logged.GetProperty("nutrition").GetProperty("calories").GetDecimal());
         await admin.PutAsJsonAsync($"/api/ingredients/{ingredientId}/nutrition", Profile(200));
         recipe = await JsonAsync(await admin.GetAsync($"/api/recipes/{recipeId}"));
         Assert.Equal(300, recipe.GetProperty("caloriesPerServing").GetInt32());
@@ -161,38 +101,6 @@ public sealed class NutritionApiTests(MealBookApiFixture fixture)
         Assert.Equal(777, recipe.GetProperty("caloriesPerServing").GetInt32());
         Assert.False(recipe.GetProperty("nutritionCalculation").GetProperty("isComplete").GetBoolean());
         Assert.Single(recipe.GetProperty("nutritionCalculation").GetProperty("missingIngredients").EnumerateArray());
-        Assert.Equal(300, (await DiaryAsync(user)).GetProperty("totals").GetProperty("calories").GetDecimal());
-    }
-
-    [Fact]
-    public async Task UnknownTotalsRemainUnknownAndInvalidRequestsAreRejected()
-    {
-        using var user = await ClientAsync();
-        using var admin = await ClientAsync(admin: true);
-        var ingredientId = await IngredientAsync(admin);
-        await JsonAsync(await user.PostAsJsonAsync("/api/nutrition/diary",
-            new { date = Date, meal = "lunch", quantity = 100, unit = "g", ingredientId }));
-        await JsonAsync(await user.PostAsJsonAsync("/api/nutrition/diary", new
-        {
-            date = Date, meal = "snack", quantity = 2, unit = "portion",
-            name = "Manual", nutrition = new { calories = 100, protein = 0, carbohydrates = 10, fat = 0 }
-        }));
-        var diary = await DiaryAsync(user);
-        Assert.Equal(JsonValueKind.Null, diary.GetProperty("totals").GetProperty("calories").ValueKind);
-        Assert.Equal(200, diary.GetProperty("knownTotals").GetProperty("calories").GetDecimal());
-        Assert.Equal(0, diary.GetProperty("knownTotals").GetProperty("protein").GetDecimal());
-        foreach (var invalid in new object[]
-        {
-            new { date = Date, quantity = 0, name = "Invalid", nutrition = new { calories = 1 } },
-            new { date = Date, quantity = 0.1234m, name = "Invalid", nutrition = new { calories = 1 } },
-            new { date = "0001-01-01", name = "Invalid", nutrition = new { calories = 1 } },
-            new { date = Date, name = "Invalid", ingredientId, nutrition = new { calories = 1 } },
-            new { date = Date, name = "Invalid", nutrition = new { calories = -1 } }
-        })
-            Assert.Equal(HttpStatusCode.BadRequest, (await user.PostAsJsonAsync("/api/nutrition/diary", invalid)).StatusCode);
-        await admin.PutAsJsonAsync($"/api/ingredients/{ingredientId}/nutrition", Profile(100));
-        Assert.Equal(HttpStatusCode.BadRequest, (await user.PostAsJsonAsync("/api/nutrition/diary",
-            new { date = Date, meal = "lunch", quantity = 1, unit = "pieces", ingredientId })).StatusCode);
     }
 
     [Fact]
@@ -258,9 +166,6 @@ public sealed class NutritionApiTests(MealBookApiFixture fixture)
 
     private static async Task<JsonElement> CatalogIngredientAsync(HttpClient client, Guid id) =>
         (await JsonAsync(await client.GetAsync("/api/ingredients"))).EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == id);
-
-    private static async Task<JsonElement> DiaryAsync(HttpClient client) =>
-        await JsonAsync(await client.GetAsync($"/api/nutrition/diary?date={Date}"));
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response)
     {
