@@ -50,9 +50,6 @@ import { RecipeCommentsComponent } from './recipe-comments.component';
           }
           <app-favorite-button [recipeId]="item.id" />
           <app-plan-button [recipeId]="item.id" />
-          @if (auth.currentUser()) {
-            <a class="button secondary" routerLink="/nutrition" [queryParams]="{ recipeId: item.id }">{{ i18n.t('nutrition.logRecipe') }}</a>
-          }
         </div>
       </section>
 

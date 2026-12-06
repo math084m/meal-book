@@ -138,19 +138,11 @@ rows with cascading user/ingredient foreign keys.
 - Suggestions: recipes sharing perishable ingredients with the plan score highest, rarer ingredients weigh more, and extra perishables are penalised. "Perishable" comes from the section (`ShopSections.Perishable`), so e.g. onions count as fresh.
 - Week view (`/plan/week`): pick a date range (up to 42 days, remembered per browser) and drag plan recipes onto days; on touch screens tap a recipe, then "Place here". A recipe can span 1-14 days (leftovers) and is scheduled with `PUT api/meal-plan/recipes/{id}/schedule` (`{ start: "yyyy-MM-dd" | null, days }`). Each recipe is in the plan once, so it has a single scheduled slot.
 
-## Nutrition tracker
-
-Signed-in users have a private daily diary at `/nutrition`: log recipe servings,
-catalog ingredients, personal branded foods, or manual portions. Set optional daily
-kcal/protein/carbohydrate/fat goals; no targets are prescribed. Dates follow the
-local calendar. Entries snapshot nutrition when logged, so later recipe, ingredient
-or brand edits/deletions do not rewrite history. Editing an entry rescales its
-original snapshot and can change its date or meal.
+## Ingredient and recipe nutrition
 
 Admins edit ingredient nutrition on `/admin/ingredients`. Values use European
 labelling conventions: kcal, grams of protein, **available carbohydrate (excluding
-fibre)** and fat per 100 g or 100 ml. The diary also shows energy in kJ. Personal
-brand profiles use the same format and belong only to their creator.
+fibre)** and fat per 100 g or 100 ml.
 
 Recipe nutrition automatically uses current ingredient profiles when every
 included ingredient has complete nutrition and a supported conversion. Otherwise,
@@ -158,7 +150,7 @@ saved manual estimates remain the fallback and missing ingredients are listed;
 unknown values never silently become zero. Optional toppings can be explicitly
 excluded in the recipe editor. Mass/volume conversions require a recorded density;
 pieces/cloves require an edible grams-per-piece weight. Metric spoons are 5 ml
-(`tsp`) and 15 ml (`tbsp`). Raw/cooked state and edible portion must match the
+(`tsp`) and 15 ml (`tbsp`); a `pinch` is 0.3125 ml and a `dash` 0.625 ml. Raw/cooked state and edible portion must match the
 recipe. Calorie filters use the effective calculated or fallback values.
 
 ### Reviewed European dataset imports
@@ -185,14 +177,10 @@ checksum):
 python tools\prepare-dtu-nutrition.py C:\path\to\FCDB_6.1_Dataset.xlsx
 ```
 
-Authenticated API: `GET|POST /api/nutrition/diary`,
-`PUT|DELETE /api/nutrition/diary/{id}`, `PUT /api/nutrition/goals`,
-`GET|POST /api/nutrition/foods`, and `PUT|DELETE /api/nutrition/foods/{id}`.
-Diary reads require `?date=yyyy-MM-dd`; all diary/food/goal operations are scoped
-to the current account. Admin API: `PUT|DELETE /api/ingredients/{id}/nutrition`,
+Admin API: `PUT|DELETE /api/ingredients/{id}/nutrition`,
 `GET /api/nutrition/dataset?query=...`, and `POST /api/nutrition/dataset/import`
 with `{ "matches": [{ "ingredientId": "...", "foodId": "..." }] }`.
-Migration `0033` adds the schema.
+Migration `0033` adds the schema; `0034` drops the removed kcal tracker tables.
 
 ## Cook mode and favourites
 

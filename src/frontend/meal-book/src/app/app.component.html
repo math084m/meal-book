@@ -9,7 +9,6 @@
       @if (auth.currentUser()) {
         <a routerLink="/plan" routerLinkActive="active">{{ i18n.t('nav.plan') }}@if (plan.count()) { <span class="nav-badge">{{ plan.count() }}</span> }</a>
         <a routerLink="/history" routerLinkActive="active">{{ i18n.t('nav.history') }}</a>
-        <a routerLink="/nutrition" routerLinkActive="active">{{ i18n.t('nutrition.title') }}</a>
         @if (auth.currentUser()?.isAdmin) {
           <div class="menu">
             <button class="menu-trigger" type="button" aria-haspopup="menu" [attr.aria-expanded]="openMenu() === 'admin'" (click)="toggleMenu('admin')">{{ i18n.t('nav.admin') }} <span aria-hidden="true">▾</span></button>
