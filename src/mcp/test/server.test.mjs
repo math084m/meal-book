@@ -72,7 +72,17 @@ async function fixture(t, options = {}) {
       [publishedId, recipe(publishedId, true, 'en')]
     ]),
     calls: [],
-    puts: []
+    puts: [],
+    ingredient: {
+      id: ingredientId,
+      nameEn: 'Chicken',
+      nameDa: 'Kylling',
+      nutrition: {
+        basisUnit: 'g', caloriesPer100: 1, proteinPer100: 1, carbohydratesPer100: 1, fatPer100: 1,
+        gramsPerPiece: 120, gramsPerMl: null, source: 'Old source', sourceUrl: null, sourceFoodId: 'old'
+      }
+    },
+    nutritionPuts: []
   };
   const http = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
@@ -116,7 +126,34 @@ async function fixture(t, options = {}) {
       return;
     }
     if (url.pathname === '/meal-book/api/ingredients') {
-      respond(response, 200, [{ id: ingredientId, nameEn: 'Chicken', nameDa: 'Kylling' }]);
+      respond(response, 200, [state.ingredient]);
+      return;
+    }
+    if (url.pathname === `/meal-book/api/ingredients/${ingredientId}/nutrition` && request.method === 'PUT') {
+      if (request.headers.authorization !== `Bearer ${accessToken}`) {
+        respond(response, 401, {});
+        return;
+      }
+      state.nutritionPuts.push(body);
+      state.ingredient = { ...state.ingredient, nutrition: body };
+      response.writeHead(204);
+      response.end();
+      return;
+    }
+    if (url.pathname === '/meal-book/api/nutrition/dataset') {
+      if (request.headers.authorization !== `Bearer ${accessToken}`) {
+        respond(response, 401, {});
+        return;
+      }
+      const query = url.searchParams.get('query');
+      const foods = [{
+        id: '42', nameEn: 'Chicken thigh, raw', nameDa: 'Kylling, lår, rå',
+        nutrition: {
+          basisUnit: 'g', caloriesPer100: 160, proteinPer100: 19, carbohydratesPer100: 0, fatPer100: 9,
+          source: 'DTU FCDB 6.1', sourceUrl: 'https://fcdb.fooddata.dk/food/11/42', sourceFoodId: '42'
+        }
+      }].filter(food => food.id === query || food.nameEn.toLowerCase().includes(query.toLowerCase()));
+      respond(response, 200, { name: 'DTU FCDB 6.1', citation: 'DTU', totalCount: 1, foods });
       return;
     }
     if (url.pathname === '/meal-book/api/recipes' && request.method === 'GET') {
@@ -209,10 +246,52 @@ test('exposes recipe tools to legacy and modern MCP clients', async t => {
     const { client } = await fixture(t, { modern });
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map(item => item.name).sort(), [
-      'find_ingredients', 'get_recipe', 'list_terms', 'search_recipes', 'update_recipe'
+      'find_ingredients', 'get_recipe', 'list_terms', 'search_nutrition_dataset', 'search_recipes',
+      'set_ingredient_nutrition', 'update_recipe'
     ]);
     assert.equal(tools.find(item => item.name === 'update_recipe').annotations.destructiveHint, true);
+    assert.equal(tools.find(item => item.name === 'set_ingredient_nutrition').annotations.destructiveHint, true);
   }
+});
+
+test('sets ingredient nutrition from the dataset while keeping unit conversions', async t => {
+  const { client, state } = await fixture(t);
+  const found = await call(client, 'search_nutrition_dataset', { query: 'thigh' });
+  assert.equal(found.foods[0].id, '42');
+  const result = await call(client, 'set_ingredient_nutrition', {
+    ingredientId, datasetFoodId: '42', nutrition: { gramsPerMl: 1.05 }
+  });
+  assert.deepEqual(state.nutritionPuts[0], {
+    basisUnit: 'g', caloriesPer100: 160, proteinPer100: 19, carbohydratesPer100: 0, fatPer100: 9,
+    gramsPerPiece: 120, gramsPerMl: 1.05, source: 'DTU FCDB 6.1',
+    sourceUrl: 'https://fcdb.fooddata.dk/food/11/42', sourceFoodId: '42'
+  });
+  assert.equal(result.previousNutrition.sourceFoodId, 'old');
+  assert.equal(result.ingredient.nutrition.caloriesPer100, 160);
+});
+
+test('manual ingredient values clear the previous source and are validated', async t => {
+  const { client, state } = await fixture(t);
+  await call(client, 'set_ingredient_nutrition', { ingredientId, nutrition: { caloriesPer100: 200 } });
+  assert.equal(state.nutritionPuts[0].caloriesPer100, 200);
+  assert.equal(state.nutritionPuts[0].proteinPer100, 1);
+  assert.equal(state.nutritionPuts[0].gramsPerPiece, 120);
+  assert.equal(state.nutritionPuts[0].source, null);
+  assert.equal(state.nutritionPuts[0].sourceFoodId, null);
+
+  await call(client, 'set_ingredient_nutrition', { ingredientId, nutrition: { gramsPerPiece: 90 } });
+  assert.equal(state.nutritionPuts[1].caloriesPer100, 200);
+
+  for (const args of [
+    { ingredientId, nutrition: { fatPer100: 150 } },
+    { ingredientId, datasetFoodId: 'missing' },
+    { ingredientId },
+    { ingredientId: draftId, nutrition: { gramsPerPiece: 1 } }
+  ]) {
+    const response = await client.callTool({ name: 'set_ingredient_nutrition', arguments: args });
+    assert.equal(response.isError, true);
+  }
+  assert.equal(state.nutritionPuts.length, 2);
 });
 
 test('searches published recipes, drafts, ingredients, and taxonomy', async t => {
