@@ -8,7 +8,7 @@ RUN dotnet restore MealBook.Api/MealBook.Api.csproj
 COPY . .
 RUN dotnet publish MealBook.Api/MealBook.Api.csproj -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
